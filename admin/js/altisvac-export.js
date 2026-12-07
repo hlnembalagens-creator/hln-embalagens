@@ -2,9 +2,8 @@
 // Altisvac recebe (admin/templates/solicitacao-pedido-altisvac.xlsx). O modelo é
 // carregado e só as células de itens são preenchidas — layout, formatação,
 // fórmulas e demais campos ficam exatamente como no original. Além de material, medidas e
-// quantidade, a planilha leva o VL. UNITÁRIO e o VL. TOTAL calculados com o fator de compra
-// combinado com a Altisvac (Nylon Poli 35, MRP 72, Termoencolhível 96 — lidos de Estoque →
-// Fatores; esses valores só entram aqui como reserva se a leitura falhar).
+// quantidade. VL. UNITÁRIO e VL. TOTAL saem em branco (a HLN preenche o que paga); o fator de
+// 50 vale só nas vendas — pedido para fornecedor não leva fator automático.
 
 var ALTISVAC_TEMPLATE_URL = 'templates/solicitacao-pedido-altisvac.xlsx';
 var ALTISVAC_PRIMEIRA_LINHA = 11;
@@ -56,10 +55,8 @@ function arredondarMedida(n) {
 
 var ALTISVAC_FORMATO_MOEDA = '[$R$ -416]#,##0.00'; // mesmo formato do cabeçalho do modelo
 
-// Preenche as linhas de itens (B, C, D, E, F, H e os valores K/L). Linhas sem item não são tocadas.
-// fatores: { nylon_poli, mrp, termoencolhivel } — sem fator pro material, usa o fator gravado no próprio item.
-function preencherPlanilhaAltisvac(workbook, itens, fatores) {
-  fatores = fatores || FATORES_COMPRA_ALTISVAC_PADRAO;
+// Preenche as linhas de itens (B, C, D, E, F e H). Linhas sem item não são tocadas.
+function preencherPlanilhaAltisvac(workbook, itens) {
   var ws = workbook.worksheets[0];
   itens.forEach(function (item, idx) {
     var r = ALTISVAC_PRIMEIRA_LINHA + idx;
@@ -72,19 +69,7 @@ function preencherPlanilhaAltisvac(workbook, itens, fatores) {
     var quantidade = parseFloat(item.quantidade) || 0;
     ws.getCell('H' + r).value = quantidade;
 
-    // Valor = peso (larg × comp × esp) × fator de compra do material; total = quantidade × unitário.
-    var chave = chaveTipoAltisvac(item.material);
-    var fator = (chave && fatores[chave] > 0) ? fatores[chave] : (parseFloat(item.taxa_preco_peso) || 0);
-    if (fator > 0) {
-      var peso = (parseFloat(item.largura_m) || 0) * (parseFloat(item.comprimento_m) || 0) * (parseFloat(item.espessura_micras) || 0);
-      var unitario = Math.round(peso * fator * 100) / 100;
-      var celK = ws.getCell('K' + r);
-      var celL = ws.getCell('L' + r);
-      celK.value = unitario;
-      celL.value = { formula: 'H' + r + '*K' + r, result: Math.round(quantidade * unitario * 100) / 100 };
-      celK.numFmt = ALTISVAC_FORMATO_MOEDA;
-      celL.numFmt = ALTISVAC_FORMATO_MOEDA;
-    }
+    // VL. UNITÁRIO (K) e VL. TOTAL (L) ficam EM BRANCO: quem preenche é a HLN, com o valor que realmente pagou.
   });
   workbook.calcProperties = workbook.calcProperties || {};
   workbook.calcProperties.fullCalcOnLoad = true;
@@ -112,7 +97,7 @@ async function exportarPlanilhaAltisvac(itens) {
   var workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(await resp.arrayBuffer());
 
-  preencherPlanilhaAltisvac(workbook, validos, await carregarFatoresCompraAltisvac());
+  preencherPlanilhaAltisvac(workbook, validos);
 
   var buffer = await workbook.xlsx.writeBuffer();
   var blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });

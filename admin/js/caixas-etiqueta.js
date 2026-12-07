@@ -93,3 +93,32 @@ function aplicarMarcaNoNome(nomeProduto, marca) {
   if (!m || nome.toUpperCase().indexOf(m.toUpperCase()) !== -1) return nome;
   return nome + ' - ' + m;
 }
+
+// Divide uma quantidade de ROLOS em caixas. `caixas` é o que o usuário informou (inteiro) ou vazio.
+//  - Com o padrão do produto (rolos por caixa): cada caixa leva o padrão e o que sobra vai solto.
+//      68 rolos, 2 cx, padrão 33 -> 2 cx de 33 rolos + 2 rolos soltos.
+//  - Sem padrão: divide igualmente e o resto vai solto.   66 rolos, 2 cx -> 2 cx de 33 rolos.
+//  - Sem caixas informadas e com padrão: fecha o máximo de caixas inteiras do padrão.
+// Devolve { caixas, porCaixa, soltos, excede } ou null quando não dá para dividir.
+function dividirRolosEmCaixas(rolos, caixas, padrao) {
+  rolos = Math.round(Number(rolos) || 0);
+  if (rolos <= 0) return null;
+  var n = Math.floor(Number(caixas) || 0);
+  if (n <= 0) {
+    if (!padrao) return null;
+    n = Math.floor(rolos / padrao);
+    if (n <= 0) return { caixas: 0, porCaixa: padrao, soltos: rolos, excede: false };
+  }
+  var porCaixa = padrao || Math.floor(rolos / n);
+  var soltos = rolos - n * porCaixa;
+  return { caixas: n, porCaixa: porCaixa, soltos: soltos, excede: soltos < 0 };
+}
+
+function textoCaixas(d) {
+  if (!d) return '';
+  if (d.excede) return '⚠ ' + d.caixas + ' cx de ' + d.porCaixa + ' rolos = ' + (d.caixas * d.porCaixa) + ' rolos (passa da quantidade)';
+  if (!d.caixas) return d.soltos + ' rolos soltos';
+  return d.caixas + (d.caixas === 1 ? ' cx' : ' cx') + ' de ' + d.porCaixa + ' rolos' + (d.soltos ? ' + ' + d.soltos + (d.soltos === 1 ? ' rolo' : ' rolos') : '');
+}
+
+if (typeof module !== 'undefined') module.exports = { dividirRolosEmCaixas: dividirRolosEmCaixas, textoCaixas: textoCaixas, rolosPorCaixaDoProduto: rolosPorCaixaDoProduto };

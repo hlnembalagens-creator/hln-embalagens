@@ -36,6 +36,9 @@ function chaveTipoPorMaterial(material) {
 
 // Fator do tipo de embalagem; sem fator definido (ou material de outro tipo), cai no Fator padrão.
 function fatorParaMaterial(material) {
+  // Pedido para fornecedor (ex: Altisvac) é compra: o fator fica EM BRANCO (quem preenche é a HLN, com o que
+  // paga). O fator de 50 e os fatores por tipo valem só nas vendas.
+  if (ehPedidoParaFornecedor()) return 0;
   var chave = chaveTipoPorMaterial(material);
   // Pedido pra fornecedor (ex: Altisvac) é uma COMPRA: vale o fator de compra, não o de venda.
   var tabela = ehPedidoParaFornecedor() ? fatoresCustoTipo : fatoresVendaTipo;
@@ -50,7 +53,7 @@ function reaplicarFatoresVacuo() {
     item.taxa_preco_peso = fatorParaMaterial(item.material);
     var row = document.querySelector('#vacuo-items .item-row[data-id="' + item._id + '"]');
     if (row) {
-      row.querySelector('[data-f="taxa_preco_peso"]').value = item.taxa_preco_peso;
+      row.querySelector('[data-f="taxa_preco_peso"]').value = item.taxa_preco_peso || '';
       updateVacuoRowReadout(row, item);
     }
   });
@@ -266,7 +269,7 @@ function renderVacuoRow(item) {
     '<div class="form-field"><label class="item-row-label">Tipo</label><input type="text" data-f="tipo" placeholder="Ex: NATURAL" value="' + (item.tipo || '') + '"></div>' +
     '<div class="form-field"><label class="item-row-label">Qtd.</label><input type="text" inputmode="decimal" data-f="quantidade" value="' + item.quantidade + '"></div>' +
     '<div class="form-field"><label class="item-row-label">Peso</label><span class="calc-readout" data-out="peso">0</span></div>' +
-    '<div class="form-field"><label class="item-row-label">Fator</label><input type="text" inputmode="decimal" data-f="taxa_preco_peso" value="' + item.taxa_preco_peso + '"' + (fatorTravadoParaRole() ? ' readonly title="Fator definido pelo tipo de embalagem — só admin pode mudar. Fale com um administrador se precisar de uma negociação especial."' : '') + '></div>' +
+    '<div class="form-field"><label class="item-row-label">Fator</label><input type="text" inputmode="decimal" data-f="taxa_preco_peso" value="' + (item.taxa_preco_peso || '') + '"' + (fatorTravadoParaRole() && !ehPedidoParaFornecedor() ? ' readonly title="Fator definido pelo tipo de embalagem — só admin pode mudar. Fale com um administrador se precisar de uma negociação especial."' : '') + '></div>' +
     '<div class="form-field"><label class="item-row-label">Vl. Total</label><span class="calc-readout" data-out="vl_total">R$ 0,00</span></div>' +
     '<button type="button" class="item-remove" title="Remover item">✕</button>';
 
@@ -286,9 +289,9 @@ function renderVacuoRow(item) {
       // não tiver digitado um fator próprio nesse item (negociação especial).
       if (field === 'taxa_preco_peso') {
         item._fatorEditado = true;
-      } else if (field === 'material' && (fatorTravadoParaRole() || !item._fatorEditado)) {
+      } else if (field === 'material' && ((fatorTravadoParaRole() && !ehPedidoParaFornecedor()) || !item._fatorEditado)) {
         item.taxa_preco_peso = fatorParaMaterial(item.material);
-        row.querySelector('[data-f="taxa_preco_peso"]').value = item.taxa_preco_peso;
+        row.querySelector('[data-f="taxa_preco_peso"]').value = item.taxa_preco_peso || '';
       }
       updateVacuoRowReadout(row, item);
       updateTotals();
@@ -326,7 +329,7 @@ if (btnSalvarFatorPadrao) {
 document.getElementById('btn-add-vacuo').addEventListener('click', function () {
   var item = {
     _id: uid(), item: 'SACO A VÁCUO', material: '', largura_m: 0, comprimento_m: 0,
-    espessura_micras: 0, tipo: '', quantidade: 0, taxa_preco_peso: fatorPadraoVacuo
+    espessura_micras: 0, tipo: '', quantidade: 0, taxa_preco_peso: ehPedidoParaFornecedor() ? 0 : fatorPadraoVacuo
   };
   vacuoItems.push(item);
   renderVacuoRow(item);
@@ -477,6 +480,21 @@ function textoQuantidadeFornecedor(g) {
   return String(caixas).replace('.', ',') + (caixas === 1 ? ' caixa' : ' caixas');
 }
 
+function escHtmlPedido(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+// Venda de etiqueta: quantidade em rolos + caixas informadas. Mostra "2 cx de 33 rolos + 2 rolos".
+function textoCaixasVenda(g) {
+  if (!ehItemEmRolos(g.nome_produto)) return '';
+  return textoCaixas(dividirRolosEmCaixas(g.quantidade, g.caixas, rolosPorCaixaDoProduto(g.nome_produto)));
+}
+
+// Quantidade como sai no romaneio/impressão da venda: "68 rolos" + divisão em caixas, quando houver.
+function textoQuantidadeVenda(g) {
+  if (!ehItemEmRolos(g.nome_produto)) return String(g.quantidade);
+  var cx = textoCaixasVenda(g);
+  return g.quantidade + ' rolos' + (cx ? '<br><small>' + cx + '</small>' : '');
+}
+
 function renderGeraisItems() {
   var container = document.getElementById('gerais-items');
   if (!geraisItems.length) {
@@ -500,7 +518,10 @@ function renderGeraisItems() {
       : '<input type="text" inputmode="decimal" data-f="quantidade" value="' + g.quantidade + '">';
     var celulaCaixas = caixasPorInput
       ? '<input type="text" inputmode="decimal" data-f="caixas" value="' + (Math.round((g.quantidade / rolosPorCaixa) * 100) / 100) + '">'
-      : '<span class="calc-readout" data-out="caixas">' + formatarCaixasPedido(g.quantidade, rolosPorCaixa) + '</span>';
+      : (ehItemEmRolos(g.nome_produto)
+        ? '<input type="text" inputmode="numeric" data-f="caixas_venda" placeholder="' + (rolosPorCaixa && g.quantidade >= rolosPorCaixa ? Math.floor(g.quantidade / rolosPorCaixa) : 'nº de cx') + '" value="' + (g.caixas || '') + '">' +
+          '<span class="hint" data-out="caixas_texto" style="font-size:0.78rem;">' + escHtmlPedido(textoCaixasVenda(g)) + '</span>'
+        : '<span class="calc-readout" data-out="caixas">' + formatarCaixasPedido(g.quantidade, rolosPorCaixa) + '</span>');
 
     return '<div class="item-row item-row-gerais" data-id="' + g._id + '">' +
       '<div class="form-field"><label class="item-row-label">Produto</label><span class="calc-readout">' + g.nome_produto + badge + '</span></div>' +
@@ -521,7 +542,9 @@ function renderGeraisItems() {
     row.querySelectorAll('[data-f]').forEach(function (input) {
       input.addEventListener('input', function () {
         var v = toNumber(input.value);
-        if (input.dataset.f === 'caixas') {
+        if (input.dataset.f === 'caixas_venda') {
+          g.caixas = v > 0 ? Math.floor(v) : null;
+        } else if (input.dataset.f === 'caixas') {
           g.quantidade = Math.round(v * rolosPorCaixa);
           var rolosEl = row.querySelector('[data-out="rolos"]');
           if (rolosEl) rolosEl.textContent = g.quantidade.toLocaleString('pt-BR');
@@ -530,6 +553,8 @@ function renderGeraisItems() {
           var caixasEl = row.querySelector('[data-out="caixas"]');
           if (caixasEl) caixasEl.textContent = formatarCaixasPedido(g.quantidade, rolosPorCaixa);
         }
+        var textoEl = row.querySelector('[data-out="caixas_texto"]');
+        if (textoEl) textoEl.textContent = textoCaixasVenda(g);
         row.querySelector('[data-out="preco_total"]').textContent = formatBRL(g.preco_unitario * g.quantidade);
         updateTotals();
       });
@@ -974,7 +999,7 @@ async function salvarPedidoNoBanco(tipo, statusOrcamento, mudarTipo) {
     return {
       pedido_id: pedido.id, ordem: idx, produto_catalogo_id: g.produto_catalogo_id,
       nome_produto: g.nome_produto, codigo_produto: g.codigo_produto, ncm: g.ncm,
-      preco_unitario: g.preco_unitario, quantidade: g.quantidade, preco_total: g.preco_unitario * g.quantidade
+      preco_unitario: g.preco_unitario, quantidade: g.quantidade, caixas: g.caixas || null, preco_total: g.preco_unitario * g.quantidade
     };
   });
 
@@ -1305,7 +1330,7 @@ function buildViaHtml(label) {
     : geraisItems.map(function (g) {
         return '<tr>' +
           '<td>' + nomeSemMarcas(g.nome_produto) + '</td><td>' + (g.codigo_produto || '-') + '</td><td>' + (g.ncm || '-') + '</td>' +
-          '<td>' + formatBRL(g.preco_unitario) + '</td><td>' + g.quantidade + '</td><td>' + formatBRL(g.preco_unitario * g.quantidade) + '</td>' +
+          '<td>' + formatBRL(g.preco_unitario) + '</td><td>' + textoQuantidadeVenda(g) + '</td><td>' + formatBRL(g.preco_unitario * g.quantidade) + '</td>' +
         '</tr>';
       }).join('');
 
@@ -1523,7 +1548,7 @@ async function iniciarEdicaoPedido(pedidoId) {
     return {
       _id: uid(), produto_catalogo_id: g.produto_catalogo_id, nome_produto: g.nome_produto,
       codigo_produto: g.codigo_produto, ncm: g.ncm, preco_unitario: parseFloat(g.preco_unitario) || 0,
-      quantidade: parseFloat(g.quantidade) || 0
+      quantidade: parseFloat(g.quantidade) || 0, caixas: g.caixas ? parseInt(g.caixas, 10) : null
     };
   });
   renderGeraisItems();
