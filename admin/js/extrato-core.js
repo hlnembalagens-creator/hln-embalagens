@@ -72,6 +72,7 @@ function diasEntre(a, b) {
 
 function categoriaDaSaida(memo) {
   var m = String(memo || '').toUpperCase();
+  if (/TAXA BOLETO|TARIFA/.test(m)) return 'Tarifas bancárias';
   if (/CAPITAL|ALTISVAC|THERMO|PAGCERTO/.test(m)) return 'Fornecedor';
   if (/DAS - SIMPLES|MINISTERIO DA FAZENDA|SIMPLES NACIONAL/.test(m)) return 'Imposto';
   if (/CONTABIL/.test(m)) return 'Contabilidade';
@@ -110,6 +111,14 @@ function montarSugestoes(movs, ctx) {
       var pendentes = livres(porValor(ctx.entradas.filter(function (e) { return !e.pago; }))).filter(function (e) {
         return !e.pedido_id || depoisDoPedido(ctx.dataPedido[e.pedido_id]);
       });
+      // Boleto pago com atraso vem com juros/multa: o crédito passa um pouco do valor da entrada.
+      // Só vale se o nome/CNPJ do pagador bate e o acréscimo é pequeno (até 3% ou R$ 0,50).
+      var comJuros = pendentes.length ? [] : livres(ctx.entradas.filter(function (e) { return !e.pago; })).filter(function (e) {
+        var vE = parseFloat(e.valor), dif = valor - vE;
+        return dif > TOLERANCIA_VALOR && dif <= Math.max(0.5, vE * 0.03) && parecido(e, 'cliente_nome') > 0 &&
+          (!e.pedido_id || depoisDoPedido(ctx.dataPedido[e.pedido_id]));
+      });
+      if (comJuros.length === 1) pendentes = comJuros; // só quando for inequívoco
       var pedidosSemEntrada = livres(ctx.pedidos.filter(function (p) {
         if (p.temEntrada || !depoisDoPedido(p.data)) return false;
         var dif = Math.min(Math.abs(p.valor_total_a_pagar - valor), Math.abs(p.valor_total_a_pagar_vista - valor));

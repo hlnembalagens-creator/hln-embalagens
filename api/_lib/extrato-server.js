@@ -8,7 +8,7 @@
 var core = require('../../admin/js/extrato-core.js');
 
 var SUPABASE_URL = 'https://tuuwszzjxxqjgfyncnhn.supabase.co';
-var CATEGORIAS_AUTOMATICAS = ['Fornecedor', 'Imposto', 'Contabilidade', 'Telefone'];
+var CATEGORIAS_AUTOMATICAS = ['Fornecedor', 'Imposto', 'Contabilidade', 'Telefone', 'Tarifas bancárias'];
 var JANELA_CORTE_DIAS = 10; // só processa lançamentos a partir de (último já importado - 10 dias)
 // Antes desta data a conciliação foi feita à mão (sem registro em extrato_movimentos): nunca reprocessar.
 var DATA_INICIO_AUTOMACAO = process.env.EXTRATO_INICIO || '2026-11-01';
@@ -45,7 +45,7 @@ function somenteDigitos(t) { return String(t || '').replace(/\D/g, ''); }
 async function carregarContexto() {
   var r = await Promise.all([
     restTudo('extrato_movimentos?select=fitid,data,valor,memo,entrada_id,saida_id&order=data.desc'),
-    restTudo('financeiro_entradas?select=id,data,cliente_nome,produto,valor,pago,data_pagamento,pedido_id'),
+    restTudo('financeiro_entradas?select=id,data,cliente_nome,produto,valor,pago,data_pagamento,pedido_id,observacao'),
     restTudo('financeiro_saidas?select=id,data,descricao,categoria,valor'),
     restTudo('pedidos?select=id,numero,valor_total_a_pagar,valor_total_a_pagar_vista,created_at,clientes(razao_social,nome_fantasia,eh_fornecedor)&tipo=eq.pedido'),
     restTudo('clientes?select=razao_social,nome_fantasia,cnpj_cpf')
@@ -135,7 +135,10 @@ async function aplicarLinha(l, ctx) {
   if (l.acao === 'ja_lancado') return registrarMovimento(m, 'ja_lancado', { entrada_id: l.alvoId || null });
   if (l.acao === 'baixa') {
     var entrada = ctx.entradas.find(function (e) { return e.id === l.alvoId; });
-    await rest('financeiro_entradas?id=eq.' + l.alvoId, { method: 'PATCH', prefer: 'return=minimal', body: { pago: true, data_pagamento: m.data } });
+    var corpoBaixa = { pago: true, data_pagamento: m.data };
+    var extra = entrada ? Math.round((m.valor - parseFloat(entrada.valor)) * 100) / 100 : 0;
+    if (extra > 0.05) corpoBaixa.observacao = ((entrada.observacao ? entrada.observacao + ' ' : '') + 'Recebido R$ ' + m.valor.toFixed(2).replace('.', ',') + ' (acréscimo de R$ ' + extra.toFixed(2).replace('.', ',') + ' — juros/multa).').trim();
+    await rest('financeiro_entradas?id=eq.' + l.alvoId, { method: 'PATCH', prefer: 'return=minimal', body: corpoBaixa });
     if (entrada && entrada.pedido_id) {
       var abertas = await rest('financeiro_entradas?select=id&pedido_id=eq.' + entrada.pedido_id + '&pago=eq.false');
       if (!abertas.length) await rest('pedidos?id=eq.' + entrada.pedido_id, { method: 'PATCH', prefer: 'return=minimal', body: { pago: true, data_pagamento: m.data } });
@@ -202,10 +205,20 @@ async function processarExtratoPdf(texto, nomeArquivo, opcoes) {
     }
   }
   var revisar = linhas.filter(function (l) { return !l.automatico; }).map(function (l) { return l.mov; });
+  // Extratos que se sobrepõem trazem de novo o que já espera revisão: não duplica a fila.
+  var jaNaFila = 0;
+  {
+    var abertas = await rest('extrato_importacoes?select=movimentos_revisar&status=eq.revisar');
+    var fila = {};
+    (abertas || []).forEach(function (i) { (i.movimentos_revisar || []).forEach(function (mv) { fila[mv.fitid] = true; }); });
+    var antes = revisar.length;
+    revisar = revisar.filter(function (mv) { return !fila[mv.fitid]; });
+    jaNaFila = antes - revisar.length;
+  }
   var resumo = {
     lancamentos_no_pdf: lido.movimentos.length, ja_importados: filtro.jaTinha, anteriores_ignorados: filtro.anteriores,
     novos: filtro.novos.length, aplicados_automaticamente: opcoes.dryRun ? linhas.filter(function (l) { return l.automatico; }).length : aplicadas,
-    para_revisar: revisar.length, falhas: falhas
+    para_revisar: revisar.length, ja_na_fila_de_revisao: jaNaFila, falhas: falhas
   };
 
   if (!opcoes.dryRun) {

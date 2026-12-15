@@ -103,7 +103,7 @@ async function carregarContextoExtrato(movs) {
   var fitids = movs.map(function (m) { return m.fitid; });
   var res = await Promise.all([
     supabaseClient.from('extrato_movimentos').select('fitid, acao, created_at').in('fitid', fitids),
-    supabaseClient.from('financeiro_entradas').select('id, data, cliente_nome, produto, valor, pago, data_pagamento, pedido_id'),
+    supabaseClient.from('financeiro_entradas').select('id, data, cliente_nome, produto, valor, pago, data_pagamento, pedido_id, observacao'),
     supabaseClient.from('financeiro_saidas').select('id, data, descricao, categoria, valor'),
     supabaseClient.from('pedidos').select('id, numero, valor_total_a_pagar, valor_total_a_pagar_vista, created_at, clientes(razao_social, nome_fantasia, eh_fornecedor)').eq('tipo', 'pedido'),
     supabaseClient.from('clientes').select('razao_social, nome_fantasia, cnpj_cpf'),
@@ -190,7 +190,10 @@ async function aplicarLinha(l) {
   if (l.acao === 'baixa') {
     if (!l.alvoId) return { error: { message: 'escolha a entrada para dar baixa' } };
     var entrada = extratoContexto.entradas.find(function (e) { return e.id === l.alvoId; });
-    r = await supabaseClient.from('financeiro_entradas').update({ pago: true, data_pagamento: m.data }).eq('id', l.alvoId);
+    var corpoBaixa = { pago: true, data_pagamento: m.data };
+    var extraJuros = entrada ? Math.round((m.valor - parseFloat(entrada.valor)) * 100) / 100 : 0;
+    if (extraJuros > 0.05) corpoBaixa.observacao = ((entrada.observacao ? entrada.observacao + ' ' : '') + 'Recebido ' + fmtBRLExtrato(m.valor) + ' (acréscimo de ' + fmtBRLExtrato(extraJuros) + ' — juros/multa).').trim();
+    r = await supabaseClient.from('financeiro_entradas').update(corpoBaixa).eq('id', l.alvoId);
     if (r.error) return r;
     if (entrada && entrada.pedido_id) await marcarPedidoPagoSeQuitado(entrada.pedido_id, m.data);
     return registrarMovimento(l, 'baixa_entrada', { entrada_id: l.alvoId });
