@@ -402,5 +402,15 @@ async function lerEmailAgora() {
   document.getElementById('extrato-aplicar').addEventListener('click', async function () { await aplicarExtrato(); await fecharRevisaoSeConcluida(); });
   var btnEmail = document.getElementById('btn-ler-email');
   if (btnEmail) btnEmail.addEventListener('click', lerEmailAgora);
+  // O plano da Vercel só permite 1 leitura automática por dia: ao abrir o Financeiro, o sistema
+  // também confere o e-mail (no máximo a cada 30 minutos neste navegador), sem precisar clicar.
+  (window.ADMIN_AUTH_READY || Promise.resolve()).then(function (auth) {
+    if (!btnEmail || !auth) return;
+    var ultima = 0;
+    try { ultima = Number(localStorage.getItem('hln_ultima_leitura_email')) || 0; } catch (e) { /* sem storage */ }
+    if (Date.now() - ultima < 30 * 60 * 1000) return;
+    try { localStorage.setItem('hln_ultima_leitura_email', String(Date.now())); } catch (e) { /* sem storage */ }
+    lerEmailAgora();
+  });
   (window.ADMIN_AUTH_READY || Promise.resolve()).then(carregarImportacoes);
 })();
