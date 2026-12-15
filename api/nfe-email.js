@@ -63,6 +63,16 @@ module.exports = async function handler(req, res) {
         var msg = await client.fetchOne(uid, { source: true }, { uid: true });
         var email = await simpleParser(msg.source);
         var pdfs = (email.attachments || []).filter(ehPdf);
+        // E-mail encaminhado "como anexo" (ex: do Gmail) traz o original dentro de um .eml: abre e pega os PDFs de lá.
+        var emlsAnexados = (email.attachments || []).filter(function (a) {
+          return a.contentType === 'message/rfc822' || (a.filename || '').toLowerCase().slice(-4) === '.eml';
+        });
+        for (var k = 0; k < emlsAnexados.length; k++) {
+          try {
+            var interno = await simpleParser(emlsAnexados[k].content);
+            pdfs = pdfs.concat((interno.attachments || []).filter(ehPdf));
+          } catch (e) { resumo.erros.push('Não consegui abrir o e-mail anexado: ' + (e && e.message ? e.message : e)); }
+        }
         var tudoCerto = true;
 
         resumo.emails++;
