@@ -349,3 +349,42 @@ document.getElementById('btn-imprimir-relatorio').addEventListener('click', func
   loadSaidasRecentes();
   gerarRelatorio();
 })();
+
+
+/* ===================== POSIÇÃO DE CAIXA (bate com o saldo do banco) ===================== */
+
+async function carregarPosicaoCaixa() {
+  var el = document.getElementById('caixa-saldo');
+  if (!el) return;
+  var hoje = new Date().toISOString().slice(0, 10);
+  var res = await Promise.all([
+    supabaseClient.from('financeiro_entradas').select('valor, pago, data, data_pagamento').range(0, 4999),
+    supabaseClient.from('financeiro_saidas').select('valor, data').range(0, 4999),
+    supabaseClient.from('extrato_importacoes').select('saldo, periodo_ate').not('saldo', 'is', null).order('periodo_ate', { ascending: false }).limit(1)
+  ]);
+  var entradas = res[0].data || [], saidas = res[1].data || [];
+  var recebido = 0, aReceber = 0, pago = 0, aPagar = 0;
+  entradas.forEach(function (e) {
+    var v = parseFloat(e.valor) || 0;
+    if (e.pago && String(e.data_pagamento || e.data) <= hoje) recebido += v; else if (!e.pago) aReceber += v;
+  });
+  saidas.forEach(function (s) {
+    var v = parseFloat(s.valor) || 0;
+    if (String(s.data) <= hoje) pago += v; else aPagar += v;
+  });
+  var saldo = recebido - pago;
+  var projetado = saldo + aReceber - aPagar;
+  function cor(n) { return n >= 0 ? '#0f7a3d' : '#a92323'; }
+  el.textContent = formatBRLFin(saldo); el.style.color = cor(saldo);
+  document.getElementById('caixa-receber').textContent = formatBRLFin(aReceber);
+  document.getElementById('caixa-pagar').textContent = formatBRLFin(aPagar);
+  var pj = document.getElementById('caixa-projetado'); pj.textContent = formatBRLFin(projetado); pj.style.color = cor(projetado);
+  var banco = res[2].data && res[2].data[0];
+  if (banco) {
+    var dif = Math.round((parseFloat(banco.saldo) - saldo) * 100) / 100;
+    document.getElementById('caixa-banco').innerHTML = 'Último extrato recebido (até ' + formatDataFin(banco.periodo_ate) + '): saldo no banco <strong>' + formatBRLFin(parseFloat(banco.saldo)) + '</strong> • ' +
+      (Math.abs(dif) < 0.01 ? '<span style="color:#0f7a3d;">confere com o sistema.</span>' : 'diferença para o sistema: <strong style="color:#a92323;">' + formatBRLFin(dif) + '</strong> (banco ' + (dif > 0 ? 'maior' : 'menor') + ').');
+  }
+}
+
+(window.ADMIN_AUTH_READY || Promise.resolve()).then(carregarPosicaoCaixa);

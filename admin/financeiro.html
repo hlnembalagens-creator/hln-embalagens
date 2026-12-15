@@ -40,6 +40,21 @@
 <main class="admin-main">
   <h1 class="admin-title">Financeiro</h1>
 
+  <div class="admin-card" id="card-caixa">
+    <h2>Posição de caixa (hoje)</h2>
+    <p style="color:var(--gray-400); margin-top:-10px; margin-bottom:14px; font-size:0.85rem;">
+      É o que deve bater com o saldo da Cora: só entra o que <strong>já foi recebido</strong> e o que <strong>já foi pago</strong> até hoje, de todo o período.
+      O "Saldo" do relatório abaixo soma também o que ainda vai entrar e sair no período, por isso é diferente.
+    </p>
+    <div class="totals-bar" style="justify-content:flex-start; gap:40px; flex-wrap:wrap;">
+      <div class="total-item" style="text-align:left;"><span class="total-label">Saldo em caixa (realizado)</span><span class="total-value" id="caixa-saldo">—</span></div>
+      <div class="total-item" style="text-align:left;"><span class="total-label">A receber (em aberto)</span><span class="total-value" id="caixa-receber" style="color:#0f7a3d;">—</span></div>
+      <div class="total-item" style="text-align:left;"><span class="total-label">A pagar (datas futuras)</span><span class="total-value" id="caixa-pagar" style="color:#a92323;">—</span></div>
+      <div class="total-item" style="text-align:left;"><span class="total-label">Saldo projetado</span><span class="total-value" id="caixa-projetado">—</span></div>
+    </div>
+    <div id="caixa-banco" class="hint" style="margin-top:10px;"></div>
+  </div>
+
   <div class="admin-card" id="card-extrato">
     <h2>Extrato bancário (conciliação automática)</h2>
     <p style="color:var(--gray-400); margin-top:-10px; margin-bottom:16px; font-size:0.85rem;">
