@@ -867,7 +867,25 @@ function atualizarCamposImposto(regra, ipiValor, icmsValor) {
   textoIpiAuto = novoIpi;
 }
 
+/* ===================== STATUS: SALVO x AINDA NÃO SALVO ===================== */
+
+function marcarStatusSalvo(salvo) {
+  var el = document.getElementById('status-salvo');
+  if (!el) return;
+  el.innerHTML = salvo
+    ? '<span class="badge badge-ok">✓ Salvo</span>'
+    : '<span class="badge badge-warning">● Ainda não salvo</span>';
+}
+var statusSalvoAtivo = false; // só passa a acompanhar edições depois que a tela terminou de carregar
+
+function aoAlterarPedido(e) {
+  if (!statusSalvoAtivo) return;
+  if (e && e.target && e.target.closest && e.target.closest('#status-salvo')) return;
+  marcarStatusSalvo(false);
+}
+
 function updateTotals() {
+  aoAlterarPedido();
   var qtdTotal = 0, pesoTotal = 0, valorItens = 0;
 
   vacuoItems.forEach(function (item) {
@@ -1019,6 +1037,7 @@ async function salvarPedidoNoBanco(tipo, statusOrcamento, mudarTipo) {
   document.getElementById('pagina-titulo').textContent = 'Editando ' + rotuloTipo + ' nº ' + pedido.numero;
   document.getElementById('btn-salvar-pedido').textContent = 'Salvar alterações';
   renderPedidoPagoStatus();
+  marcarStatusSalvo(true);
 
   return { pedido: pedido };
 }
@@ -1603,6 +1622,8 @@ async function iniciarEdicaoPedido(pedidoId) {
   document.getElementById('edicao-banner').style.display = 'flex';
   document.getElementById('btn-salvar-pedido').textContent = 'Salvar alterações';
   renderPedidoPagoStatus();
+  statusSalvoAtivo = true;
+  marcarStatusSalvo(true);
 
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -1683,4 +1704,17 @@ function renderPedidoPagoStatus() {
     selectCliente.value = clienteId;
     selectCliente.dispatchEvent(new Event('change'));
   }
+})();
+
+
+// Qualquer digitação ou escolha na tela (fora dos pop-ups de cadastro) deixa o pedido como "ainda não salvo".
+(function () {
+  var main = document.querySelector('main');
+  if (main) {
+    main.addEventListener('input', aoAlterarPedido);
+    main.addEventListener('change', aoAlterarPedido);
+    main.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('.item-remove')) aoAlterarPedido(e); });
+  }
+  marcarStatusSalvo(false);
+  setTimeout(function () { statusSalvoAtivo = true; }, 1500); // evita marcar durante o carregamento inicial
 })();

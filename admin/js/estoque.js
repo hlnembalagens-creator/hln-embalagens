@@ -1248,15 +1248,51 @@ function formatBRLEstoque(n) {
   return 'R$ ' + toNumberEstoque(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-function buildListaPrecoHtml(produtos) {
+// Etiqueta = rolo/bobina; embalagem = saco a vácuo (Nylon Poli, MRP, Termoencolhível). O resto só entra em "Tudo".
+function tipoParaListaPreco(nome) {
+  if (/ETIQUETA|ETQ|BOBINA/i.test(String(nome || ''))) return 'etiquetas';
+  if (typeof categoriaEmbalagemDoProduto === 'function' && categoriaEmbalagemDoProduto(nome)) return 'embalagens';
+  return 'outros';
+}
+
+function ordenarAlfabetico(lista) {
+  return lista.slice().sort(function (a, b) {
+    return nomeSemMarcas(a.nome_produto).localeCompare(nomeSemMarcas(b.nome_produto), 'pt-BR', { numeric: true, sensitivity: 'base' });
+  });
+}
+
+function tabelaListaPreco(titulo, cabecalho, linhas) {
+  if (!linhas.length) return '';
+  return (titulo ? '<div class="secao-titulo">' + titulo + '</div>' : '') +
+    '<table><thead><tr>' + cabecalho.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead><tbody>' + linhas.join('') + '</tbody></table>';
+}
+
+function buildListaPrecoHtml(produtos, escopo) {
   var dataStr = new Date().toLocaleDateString('pt-BR');
-  var linhasHtml = produtos.map(function (p) {
-    return '<tr>' +
-      '<td>' + p.nome_produto + '</td>' +
-      '<td>' + (p.codigo_produto || '—') + '</td>' +
+  var etiquetas = ordenarAlfabetico(produtos.filter(function (p) { return tipoParaListaPreco(p.nome_produto) === 'etiquetas'; }));
+  var embalagens = ordenarAlfabetico(produtos.filter(function (p) { return tipoParaListaPreco(p.nome_produto) === 'embalagens'; }));
+  var outros = ordenarAlfabetico(produtos.filter(function (p) { return tipoParaListaPreco(p.nome_produto) === 'outros'; }));
+  var comTitulo = escopo === 'tudo';
+
+  var linhasEtiquetas = etiquetas.map(function (p) {
+    var porCaixa = rolosPorCaixaDoProduto(p.nome_produto);
+    return '<tr><td>' + (p.codigo_produto || '—') + '</td><td>' + nomeSemMarcas(p.nome_produto) + '</td>' +
       '<td>' + formatBRLEstoque(p.preco_unitario) + '</td>' +
-    '</tr>';
-  }).join('');
+      '<td>' + (porCaixa ? porCaixa + ' rolos' : '—') + '</td>' +
+      '<td>' + (porCaixa ? formatBRLEstoque(toNumberEstoque(p.preco_unitario) * porCaixa) : '—') + '</td></tr>';
+  });
+  // Embalagem não tem preço unitário: o preço cadastrado já é o do pacote (milheiro).
+  var linhasEmbalagens = embalagens.map(function (p) {
+    return '<tr><td>' + (p.codigo_produto || '—') + '</td><td>' + nomeSemMarcas(p.nome_produto) + '</td><td>' + formatBRLEstoque(p.preco_unitario) + '</td></tr>';
+  });
+  var linhasOutros = outros.map(function (p) {
+    return '<tr><td>' + (p.codigo_produto || '—') + '</td><td>' + nomeSemMarcas(p.nome_produto) + '</td><td>' + formatBRLEstoque(p.preco_unitario) + '</td></tr>';
+  });
+
+  var corpo = '';
+  if (escopo === 'etiquetas' || comTitulo) corpo += tabelaListaPreco(comTitulo ? 'Etiquetas' : '', ['Código', 'Produto', 'Preço unitário (rolo)', 'Rolos por caixa', 'Valor da caixa'], linhasEtiquetas);
+  if (escopo === 'embalagens' || comTitulo) corpo += tabelaListaPreco(comTitulo ? 'Embalagens a vácuo' : '', ['Código', 'Produto', 'Preço (milheiro)'], linhasEmbalagens);
+  if (comTitulo) corpo += tabelaListaPreco('Outros produtos', ['Código', 'Produto', 'Preço'], linhasOutros);
 
   return '<div class="orcamento-via">' +
     '<div class="orcamento-header">' +
@@ -1268,23 +1304,29 @@ function buildListaPrecoHtml(produtos) {
         '</div>' +
       '</div>' +
       '<div class="orcamento-titulo"><h1>LISTA DE PREÇOS</h1>Data: ' + dataStr + '</div>' +
-    '</div>' +
-    '<table><thead><tr><th>Produto</th><th>Código</th><th>Preço</th></tr></thead><tbody>' + linhasHtml + '</tbody></table>' +
+    '</div>' + corpo +
   '</div>';
 }
 
 document.getElementById('btn-exportar-lista-preco').addEventListener('click', function () {
-  var produtosComPreco = allProdutosEstoque
-    .filter(function (p) { return p.preco_unitario != null; })
-    .slice()
-    .sort(function (a, b) { return (a.nome_produto || '').localeCompare(b.nome_produto || ''); });
+  document.getElementById('modal-lista-preco').classList.add('open');
+});
+document.getElementById('lista-preco-cancelar').addEventListener('click', function () {
+  document.getElementById('modal-lista-preco').classList.remove('open');
+});
+document.getElementById('lista-preco-gerar').addEventListener('click', function () {
+  var escopo = (document.querySelector('input[name="lista-preco-escopo"]:checked') || {}).value || 'etiquetas';
+  var produtosComPreco = allProdutosEstoque.filter(function (p) { return p.preco_unitario != null; }).filter(function (p) {
+    return escopo === 'tudo' || tipoParaListaPreco(p.nome_produto) === escopo;
+  });
 
   if (!produtosComPreco.length) {
-    showToast('Nenhum produto com preço de venda cadastrado ainda.', 'warning');
+    showToast('Nenhum produto com preço de venda nessa seleção.', 'warning');
     return;
   }
 
-  document.getElementById('lista-preco-sheet').innerHTML = buildListaPrecoHtml(produtosComPreco);
+  document.getElementById('modal-lista-preco').classList.remove('open');
+  document.getElementById('lista-preco-sheet').innerHTML = buildListaPrecoHtml(produtosComPreco, escopo);
   var tituloOriginal = document.title;
   document.title = 'Lista de Preços - Portal HLN';
   window.print();

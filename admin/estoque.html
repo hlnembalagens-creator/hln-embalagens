@@ -196,6 +196,23 @@
   </div>
 </main>
 
+<!-- MODAL LISTA DE PREÇO -->
+<div class="modal-overlay" id="modal-lista-preco">
+  <div class="modal-box" style="max-width:420px;">
+    <h3>Exportar lista de preço</h3>
+    <p style="margin-bottom:12px; color:var(--gray-700); font-size:0.9rem;">O que entra na lista (em ordem alfabética)?</p>
+    <div class="form-field" style="gap:10px; margin-bottom:18px;">
+      <label style="display:flex; gap:8px; align-items:center; font-weight:600;"><input type="radio" name="lista-preco-escopo" value="etiquetas" checked style="width:auto; min-height:auto;"> Somente etiquetas (rolo + valor da caixa)</label>
+      <label style="display:flex; gap:8px; align-items:center; font-weight:600;"><input type="radio" name="lista-preco-escopo" value="embalagens" style="width:auto; min-height:auto;"> Somente embalagens (preço do milheiro)</label>
+      <label style="display:flex; gap:8px; align-items:center; font-weight:600;"><input type="radio" name="lista-preco-escopo" value="tudo" style="width:auto; min-height:auto;"> Tudo</label>
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn btn-primary" id="lista-preco-gerar">Gerar PDF</button>
+      <button type="button" class="btn btn-outline" id="lista-preco-cancelar">Cancelar</button>
+    </div>
+  </div>
+</div>
+
 <div class="print-sheet" id="lista-preco-sheet"></div>
 
 <!-- MODAL PRODUTO: NOVO / EDITAR (admin) -->
