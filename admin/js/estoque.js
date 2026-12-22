@@ -108,6 +108,26 @@ function renderHeadEstoque() {
     : '<tr><th>Nome</th><th>Estoque</th><th class="col-caixas">Caixas</th></tr>';
 }
 
+// Confirmação dentro da própria página. O confirm() do navegador some em silêncio quando o usuário marca
+// "impedir mais caixas de diálogo" (ou em app instalado), e aí o botão parecia não fazer nada.
+function confirmarNaTela(mensagem, rotuloConfirmar) {
+  return new Promise(function (resolve) {
+    var overlay = document.createElement('div');
+    overlay.className = 'modal-overlay open';
+    overlay.innerHTML = '<div class="modal-box" style="max-width:420px;"><h3>Confirmar</h3>' +
+      '<p style="margin-bottom:18px; color:var(--gray-700);"></p>' +
+      '<div class="form-actions"><button type="button" class="btn btn-primary" data-sim style="background:#a92323; border-color:#a92323;"></button>' +
+      '<button type="button" class="btn btn-outline" data-nao>Cancelar</button></div></div>';
+    overlay.querySelector('p').textContent = mensagem;
+    overlay.querySelector('[data-sim]').textContent = rotuloConfirmar || 'Confirmar';
+    function fechar(r) { overlay.remove(); resolve(r); }
+    overlay.querySelector('[data-sim]').addEventListener('click', function () { fechar(true); });
+    overlay.querySelector('[data-nao]').addEventListener('click', function () { fechar(false); });
+    overlay.addEventListener('click', function (e) { if (e.target === overlay) fechar(false); });
+    document.body.appendChild(overlay);
+  });
+}
+
 function renderEstoqueTable(list) {
   var tbody = document.getElementById('estoque-tbody');
   var colspan = isAdminEstoque ? 9 : 3;
@@ -163,7 +183,7 @@ function renderEstoqueTable(list) {
     btn.addEventListener('click', async function () {
       var produto = allProdutosEstoque.find(function (p) { return p.id === btn.dataset.excluirProduto; });
       if (!produto) return;
-      if (!confirm('Excluir "' + produto.nome_produto + '" do estoque? Essa ação não pode ser desfeita.')) return;
+      if (!(await confirmarNaTela('Excluir "' + produto.nome_produto + '" do estoque? Essa ação não pode ser desfeita.', 'Excluir'))) return;
 
       btn.disabled = true;
       var { error } = await supabaseClient.from('produtos_catalogo').delete().eq('id', produto.id);
