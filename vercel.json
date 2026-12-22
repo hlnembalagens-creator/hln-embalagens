@@ -57,6 +57,9 @@
     },
     "api/extrato-pdf.js": {
       "maxDuration": 30
+    },
+    "api/estoque-auto.js": {
+      "maxDuration": 60
     }
   }
 }

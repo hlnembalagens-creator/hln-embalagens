@@ -622,25 +622,25 @@ document.getElementById('modal-btn-adicionar').addEventListener('click', async f
     showToast('Lembre de preencher depois: ' + faltando.join(' e ') + '.', 'warning');
   }
 
+  // Preço digitado numa venda é de OCASIÃO: vale só para este pedido e nunca altera o preço do catálogo.
+  // O catálogo é alimentado à mão no Estoque (custo, preço de venda e quantidade).
   if (salvarCatalogo) {
-    // Já existe um produto com esse nome? Atualiza o preço dele em vez de duplicar o cadastro.
-    var { data: existente } = await supabaseClient
-      .from('produtos_catalogo').select('id').ilike('nome_produto', nome).limit(1).maybeSingle();
-
-    if (existente) {
-      var { error: updateError } = await supabaseClient.from('produtos_catalogo').update({
-        codigo_produto: codigo || null, ncm: ncm || null, preco_unitario: preco || null
-      }).eq('id', existente.id);
-      if (!updateError) {
-        produtoCatalogoId = existente.id;
-        showToast('Já existia um produto com esse nome — preço atualizado no catálogo em vez de duplicar.', 'ok');
-      }
+    var { data: todosProdutos } = await supabaseClient.from('produtos_catalogo').select('id, nome_produto');
+    var jaExiste = acharProdutoDuplicado(nome, todosProdutos || []);
+    if (jaExiste) {
+      produtoCatalogoId = jaExiste.id;
+      showToast('Esse produto já está no catálogo (' + jaExiste.nome_produto + '): usei o cadastro existente, sem mexer no preço dele.', 'ok');
     } else {
       var { data, error } = await supabaseClient.from('produtos_catalogo').insert({
         nome_produto: nome, codigo_produto: codigo || null, ncm: ncm || null,
-        preco_unitario: preco || null, created_by: currentUserId
+        preco_unitario: null, created_by: currentUserId
       }).select().single();
-      if (!error && data) produtoCatalogoId = data.id;
+      if (!error && data) {
+        produtoCatalogoId = data.id;
+        showToast('Produto novo no catálogo, sem preço de venda: defina o preço no Estoque.', 'warning');
+      } else if (error) {
+        showToast('Não salvei no catálogo: ' + (/duplicate|unique|23505/i.test(error.message) ? 'já existe um produto igual.' : error.message), 'warning');
+      }
     }
   }
 

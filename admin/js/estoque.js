@@ -420,6 +420,11 @@ if (ajustarConfirmarBtn) ajustarConfirmarBtn.addEventListener('click', async fun
     preco_custo: custo, preco_unitario: preco, quantidade_estoque: quantidade
   };
 
+  var duplicado = acharProdutoDuplicado(nome, allProdutosEstoque, produtoEmAjuste ? produtoEmAjuste.id : null);
+  if (duplicado) {
+    return falhar('Esse produto já está cadastrado (cód. ' + (duplicado.codigo_produto || '—') + ' — ' + duplicado.nome_produto + '). Edite o existente em vez de criar outro.');
+  }
+
   var resultado;
   if (produtoEmAjuste) {
     resultado = await supabaseClient.from('produtos_catalogo').update(valores).eq('id', produtoEmAjuste.id);
@@ -430,7 +435,7 @@ if (ajustarConfirmarBtn) ajustarConfirmarBtn.addEventListener('click', async fun
 
   btn.disabled = false;
   btn.textContent = 'Salvar';
-  if (resultado.error) return falhar('Erro ao salvar: ' + resultado.error.message);
+  if (resultado.error) return falhar(resultado.error.code === '23505' ? 'Esse produto já está cadastrado (mesma medida e marca).' : 'Erro ao salvar: ' + resultado.error.message);
 
   showToast(produtoEmAjuste ? 'Produto atualizado.' : 'Produto cadastrado.', 'ok');
   fecharModalAjustar();
@@ -742,6 +747,23 @@ function iniciarCardNcm() {
 var pendentesCache = [];
 var pendenteEmRevisaoId = null;
 
+document.addEventListener('click', async function (e) {
+  if (!e.target || e.target.id !== 'btn-processar-auto') return;
+  var btn = e.target, saida = document.getElementById('auto-resultado');
+  btn.disabled = true; btn.textContent = 'Processando...'; saida.textContent = '';
+  try {
+    var sess = (await supabaseClient.auth.getSession()).data.session;
+    var resp = await fetch('/api/estoque-auto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accessToken: sess ? sess.access_token : null }) });
+    var dados = await resp.json().catch(function () { return {}; });
+    if (!resp.ok) throw new Error(dados.error || 'Erro ao processar.');
+    var cont = { processado: 0, descartado: 0, revisar: 0, erro: 0 };
+    (dados.resultados || []).forEach(function (r) { cont[r.resultado] = (cont[r.resultado] || 0) + 1; });
+    saida.textContent = cont.processado + ' lançado(s) • ' + cont.descartado + ' descartado(s) (boleto/repetido) • ' + cont.revisar + ' para revisar' + (cont.erro ? ' • ' + cont.erro + ' com erro' : '');
+    await loadPendentes(); loadProdutosEstoque();
+  } catch (err) { saida.textContent = 'Não foi possível processar: ' + (err.message || err); }
+  finally { btn.disabled = false; btn.textContent = 'Tentar lançar automaticamente agora'; }
+});
+
 async function loadPendentes() {
   var { data, error } = await supabaseClient
     .from('estoque_importacoes_pendentes')
@@ -776,7 +798,10 @@ function renderPendentes() {
     return '<div class="form-actions" style="justify-content:space-between; border-bottom:1px solid var(--off-white); padding:10px 0;">' +
       '<div><strong>' + p.nome_arquivo + '</strong><br><span style="color:var(--gray-400); font-size:0.85rem;">' +
         (forn.razao_social || forn.nome_fantasia || 'Fornecedor não identificado') + ' — R$ ' + Number(valor).toFixed(2).replace('.', ',') +
-      '</span></div>' +
+      '</span>' +
+      (p.dados && p.dados.auto && (p.dados.auto.motivos || []).length
+        ? '<br><span style="color:#8a6100; font-size:0.82rem;">⚠ Não lancei sozinho: ' + (p.dados.auto.motivos || []).join(' • ').replace(/</g, '&lt;') + '</span>' : '') +
+      '</div>' +
       '<div>' +
         '<button type="button" class="btn btn-outline" data-descartar-pendente="' + p.id + '">Descartar</button> ' +
         '<button type="button" class="btn btn-primary" data-revisar-pendente="' + p.id + '">Revisar</button>' +

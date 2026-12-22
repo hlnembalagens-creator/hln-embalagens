@@ -5,6 +5,7 @@
 var SUPABASE_URL = 'https://tuuwszzjxxqjgfyncnhn.supabase.co';
 
 var extrairDadosDocumento = require('./ler-documento').extrairDadosDocumento;
+var processarPendenteAuto = require('./estoque-auto').processarPendenteAuto;
 
 // Devolve { ok: true } | { ok: false, error, gravou }.
 // gravou = true quando o resultado (inclusive "erro de leitura") ficou registrado no banco.
@@ -24,7 +25,7 @@ async function salvarPendente(nomeArquivo, pdfBase64) {
       apikey: serviceKey,
       Authorization: 'Bearer ' + serviceKey,
       'Content-Type': 'application/json',
-      Prefer: 'return=minimal'
+      Prefer: 'return=representation'
     },
     body: JSON.stringify(linha)
   });
@@ -35,7 +36,14 @@ async function salvarPendente(nomeArquivo, pdfBase64) {
   }
 
   if (!resultado.ok) return { ok: false, gravou: true, error: resultado.error };
-  return { ok: true, gravou: true };
+
+  // Leitura OK: tenta lançar sozinho no estoque/financeiro. Se algo não conferir, fica pendente com o motivo.
+  var auto = null;
+  try {
+    var criado = await insertResp.json();
+    if (criado && criado[0]) auto = await processarPendenteAuto(criado[0]);
+  } catch (e) { /* a leitura já está salva; a revisão manual continua disponível */ }
+  return { ok: true, gravou: true, auto: auto };
 }
 
 module.exports = { salvarPendente: salvarPendente };

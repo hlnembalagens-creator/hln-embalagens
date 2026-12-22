@@ -101,8 +101,9 @@
   <div class="admin-card" id="card-pendentes" data-role-admin style="display:none;">
     <h2>Importações pendentes de revisão</h2>
     <p style="color:var(--gray-400); margin-top:-10px; margin-bottom:16px; font-size:0.85rem;">
-      Lidos automaticamente da pasta Nfe e do e-mail nfe@hlnembalagens.com.br (leitura 1x por dia, às 08:00). Confira e confirme cada um antes de entrar no estoque.
+      Lidos automaticamente do e-mail nfe@hlnembalagens.com.br. O que confere (fornecedor, produtos e valores) entra sozinho no estoque, custo e financeiro; só ficam aqui os documentos com algo estranho, com o motivo escrito.
     </p>
+    <div class="form-actions no-print" style="margin:-6px 0 12px;"><button type="button" class="btn btn-outline" id="btn-processar-auto">Tentar lançar automaticamente agora</button> <span class="hint" id="auto-resultado"></span></div>
     <div id="pendentes-lista"></div>
   </div>
 
@@ -286,6 +287,7 @@
 <script src="js/calc-vacuo.js"></script>
 <script src="js/ncm.js"></script>
 <script src="js/caixas-etiqueta.js"></script>
+<script src="js/estoque-core.js"></script>
 <script src="js/busca-produto.js"></script>
 <script src="js/estoque.js"></script>
 <script src="js/mobile.js"></script>
